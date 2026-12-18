@@ -10,13 +10,9 @@
 // with an available provider but unresolvable required context correctly
 // becomes a 'missing_context' gap instead of a false "covered."
 //
-// Deliberately small and honest at v1: real resolution logic for exactly
-// one context key ('project', from Objective.projectId — see
-// lib/context/seed.ts), covering the general mechanism end to end rather
-// than faking coverage for keys (like 'deploymentTarget', 'environment')
-// that have no real backing data anywhere in this codebase yet. Those
-// stay genuinely unresolvable, which is the honest state of things, not a
-// bug to paper over.
+// Context values come from the objective or an explicitly supplied data
+// source. Missing rows and unset fields stay unresolvable rather than being
+// filled with inferred or placeholder values.
 // ============================================================================
 
 import type { Objective, UUID } from '../types';
@@ -26,12 +22,20 @@ export interface ContextResolutionParams {
   objective: Objective;
 }
 
+export interface ProjectContextData {
+  repositoryUrl: string | null;
+  deploymentUrl: string | null;
+  environment: string | null;
+}
+
+export type ProjectContextLoader = (
+  organizationId: UUID,
+  projectId: UUID
+) => Promise<ProjectContextData | null>;
+
 export type ContextResolutionOutcome = { available: true; value: unknown } | { available: false; reason: string };
 
-/** A resolver for exactly one context key. May be sync or async (real
- * resolvers will eventually hit a DB/API; the one seeded resolver at v1 is
- * synchronous since it only reads a field off the objective already in
- * hand). */
+/** A resolver for exactly one context key. May be sync or async. */
 export type ContextResolver = (params: ContextResolutionParams) => ContextResolutionOutcome | Promise<ContextResolutionOutcome>;
 
 export interface MissingContextKey {
