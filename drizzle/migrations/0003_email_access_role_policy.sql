@@ -1,0 +1,1 @@
+alter policy "Read own roles or managed organization" on public.user_roles using (user_id=(select auth.uid()) or user_id in (select a.user_id from public.account_access a where a.organization_id=(select public.managed_org_id())));

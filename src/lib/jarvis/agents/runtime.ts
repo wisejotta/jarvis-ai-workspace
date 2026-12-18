@@ -150,7 +150,7 @@ export class MockAgentRuntime implements AgentRuntime {
           taskState: 'approval_required',
           runtime: 'mock',
           executionStatus: 'awaiting_approval',
-          runtimeState: { kind: 'mock', priorToolCalls: toolCalls },
+          runtimeState: { kind: 'mock', priorToolCalls: toolCalls.slice() },
         };
         const approval = await approvalEngine.createApproval({
           organizationId: agent.organizationId,

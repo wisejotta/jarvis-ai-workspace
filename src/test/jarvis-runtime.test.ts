@@ -1,0 +1,21 @@
+import {it,expect} from 'vitest';
+import {MockAgentRuntime} from '@/lib/jarvis/agents/runtime';
+import {buildAgentDefinitions} from '@/lib/jarvis/agents/demo-agents';
+import {ApprovalEngine,InMemoryApprovalStore} from '@/lib/jarvis/approvals/engine';
+import {AuditLogger,InMemoryAuditSink} from '@/lib/jarvis/audit/logger';
+import {InMemoryToolRegistry} from '@/lib/jarvis/tools/registry';
+import type {ToolDefinition} from '@/lib/jarvis/types';
+it('stops a high-risk tool, resumes it once after approval, and isolates organizations',async()=>{
+ const agent=buildAgentDefinitions('org-test').get('communications');if(!agent)throw new Error('Missing agent');
+ let executions=0;const tool:ToolDefinition={id:'test-tool',slug:'test-send',name:'Send',description:'Simulated message',category:'test',risk:'high',allowedAgents:['communications'],execute:async()=>{executions++;return {success:true,isSimulated:true,output:'Simulated delivery'};}};
+ const registry=new InMemoryToolRegistry();registry.register(tool);const store=new InMemoryApprovalStore();const approvalEngine=new ApprovalEngine(store);
+ const runtime=new MockAgentRuntime({agent,registry,approvalEngine,audit:new AuditLogger(new InMemoryAuditSink(),'org-test'),orgAutonomy:'supervised',toolPlan:[{slug:tool.slug,input:{to:'demo@example.com'}}]});
+ const result=await runtime.run({taskId:'task-test',objectiveId:'objective-test',instruction:'Send a simulated message',context:{}});
+ expect(result.status).toBe('approval_required');expect(executions).toBe(0);
+ const pending=await store.listPending('org-test');const approval=pending[0];if(!approval)throw new Error('Missing approval');
+ expect(await store.get('other-org',approval.id)).toBeUndefined();
+ await approvalEngine.resolve('org-test',approval.id,'approved','operator-test');
+ const claimed=await approvalEngine.claimExecution('org-test',approval.id);if(!claimed?.executionCheckpoint)throw new Error('Missing checkpoint');
+ const resumed=await runtime.resumeApproved(claimed.executionCheckpoint);expect(resumed.status).toBe('completed');expect(executions).toBe(1);
+ expect(await approvalEngine.claimExecution('org-test',approval.id)).toBeUndefined();
+});
