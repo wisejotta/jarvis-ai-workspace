@@ -101,6 +101,69 @@ export type Database = {
           },
         ]
       }
+      organization_settings: {
+        Row: {
+          autonomy_level: string
+          created_at: string
+          emergency_stop: boolean
+          emergency_stop_changed_at: string | null
+          emergency_stop_changed_by: string | null
+          max_cost_usd: number
+          max_steps: number
+          max_tokens: number
+          max_tool_calls: number
+          operating_mode: string
+          organization_id: string
+          tool_modes: NonNullable<Json>
+          updated_at: string
+          updated_by: string | null
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          autonomy_level?: string
+          created_at?: string
+          emergency_stop?: boolean
+          emergency_stop_changed_at?: string | null
+          emergency_stop_changed_by?: string | null
+          max_cost_usd?: number
+          max_steps?: number
+          max_tokens?: number
+          max_tool_calls?: number
+          operating_mode?: string
+          organization_id: string
+          tool_modes?: NonNullable<Json>
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Update: {
+          autonomy_level?: string
+          created_at?: string
+          emergency_stop?: boolean
+          emergency_stop_changed_at?: string | null
+          emergency_stop_changed_by?: string | null
+          max_cost_usd?: number
+          max_steps?: number
+          max_tokens?: number
+          max_tool_calls?: number
+          operating_mode?: string
+          organization_id?: string
+          tool_modes?: NonNullable<Json>
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       organizations: {
         Row: {
           created_at: string

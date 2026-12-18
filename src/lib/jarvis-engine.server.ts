@@ -8,13 +8,32 @@ import { DEMO_TOOLS } from './jarvis/tools/demo-tools';
 import { Records, PersistentApprovals, PersistentAudit } from './jarvis-records.server';
 import type { Objective, Task, AgentDefinition } from './jarvis/types';
 import { z } from 'zod';
+import { ExecutionPolicy, NO_USAGE, type ExecutionUsage, type LiveExecutor } from './jarvis/safety/execution-policy';
+import { guardTool } from './jarvis/safety/guarded-tools';
+import type { SafetyActor } from './jarvis/safety/settings';
+import { loadSafetySettings } from './jarvis-settings.server';
+// Phase 0: no live integrations exist. A tool set to live is blocked by the
+// safety gate ("live_adapter_unavailable") rather than simulated.
+const LIVE_EXECUTORS: ReadonlyMap<string, LiveExecutor> = new Map();
+function countToolCalls(output: unknown): number {
+ if(typeof output!=='object'||output===null||!('toolCalls' in output)||!Array.isArray(output.toolCalls))return 0;
+ return output.toolCalls.length;
+}
 const objectiveParser=z.custom<Objective>(v=>typeof v==='object'&&v!==null&&'id' in v&&'title' in v&&'status' in v&&'organizationId' in v);
-export function makeEngine(records:Records){
- const agents=buildAgentDefinitions(records.org);const registry=new InMemoryToolRegistry();DEMO_TOOLS.forEach(tool=>registry.register(tool));
+export function makeEngine(records:Records,actor?:SafetyActor){
+ const agents=buildAgentDefinitions(records.org);const registry=new InMemoryToolRegistry();
  const approvalEngine=new ApprovalEngine(new PersistentApprovals(records));const audit=new AuditLogger(new PersistentAudit(records),records.org);
+ // Read from the database on every call: safety settings are never cached.
+ const loadSettings=()=>loadSafetySettings(records.db,records.org);
+ const loadUsage=async(objectiveId:string|undefined):Promise<ExecutionUsage>=>{
+  if(!objectiveId)return NO_USAGE;const tasks=await records.tasks(objectiveId);
+  return {steps:tasks.filter(t=>t.status==='completed'||t.status==='failed').length,toolCalls:tasks.reduce((sum,t)=>sum+countToolCalls(t.output),0),tokens:0,costUsd:0};
+ };
+ const policy=new ExecutionPolicy({loadSettings,loadUsage,audit});
+ DEMO_TOOLS.forEach(tool=>registry.register(guardTool(tool,{policy,loadSettings,liveExecutors:LIVE_EXECUTORS,actor})));
  function runtime(agent:AgentDefinition,command:string){
   const tools=agent.slug==='research'?[{slug:'searchWeb',input:{query:command}}]:agent.slug==='business'?[{slug:'createLead',input:{companyName:'Demo prospect'}}]:agent.slug==='communications'?[{slug:'sendEmail',input:{to:'demo@example.com',subject:command}}]:agent.slug==='engineering'?[{slug:/\bdeploy\b/i.test(command)?'deployProduction':'createGitHubIssue',input:{title:command,repo:'demo/jarvis'}}]:[{slug:'createTask',input:{title:command}}];
-  return new MockAgentRuntime({agent,registry,approvalEngine,audit,orgAutonomy:'supervised',toolPlan:tools});
+  return new MockAgentRuntime({agent,registry,approvalEngine,audit,orgAutonomy:'supervised',getOrgAutonomy:async()=>(await loadSettings()).autonomyLevel,toolPlan:tools});
  }
  async function executeTask(task:Task){
   const agent=[...agents.values()].find(a=>a.id===task.agentId);if(!agent)throw new Error('Specialist not found.');
@@ -42,9 +61,9 @@ export function makeEngine(records:Records){
   return tasks;
  }
  async function submit(command:string,userId:string){
-  const now=new Date().toISOString();const objective:Objective={id:crypto.randomUUID(),organizationId:records.org,title:command.slice(0,110),rawCommand:command,status:'pending',createdBy:userId,actualCostUsd:0,createdAt:now,updatedAt:now};
+  const settings=await loadSettings();const now=new Date().toISOString();const objective:Objective={id:crypto.randomUUID(),organizationId:records.org,title:command.slice(0,110),rawCommand:command,status:'pending',createdBy:userId,actualCostUsd:0,operatingMode:settings.operatingMode,createdAt:now,updatedAt:now};
   const input={objective,context:{},availableAgents:[...agents.values()]};const plan=validateSpecialistPlan(buildDeterministicSpecialistPlan(input),input);
-  await records.put('objective',objective.id,objective,'pending');await audit.logHuman('objective_created',userId,{metadata:{objectiveId:objective.id,title:objective.title,mode:'demo'}});
+  await records.put('objective',objective.id,objective,'pending');await audit.logHuman('objective_created',userId,{metadata:{objectiveId:objective.id,title:objective.title,operatingMode:settings.operatingMode}});
   const ids=plan.tasks.map(()=>crypto.randomUUID());
   for(const [index,draft] of plan.tasks.entries()){
    const id=ids[index];const agent=agents.get(draft.agentSlug);if(!id||!agent)throw new Error('Invalid specialist plan.');

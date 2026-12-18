@@ -29,6 +29,13 @@
       "when": 1797620439585,
       "tag": "0003_email_access_role_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797622512378,
+      "tag": "0004_organization_safety_settings",
+      "breakpoints": true
     }
   ]
 }

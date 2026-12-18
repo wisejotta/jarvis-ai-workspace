@@ -180,11 +180,12 @@ export class MockAgentRuntime implements AgentRuntime {
         break;
       }
 
-      const result = await this.executeTool(tool, step.input, agent);
+      const result = await this.executeTool(tool, step.input, agent, input);
       record.output = result.output;
       record.status = result.success ? 'completed' : 'failed';
       record.completedAt = new Date().toISOString();
       record.isSimulated = result.isSimulated;
+      record.executionMode = result.executionMode ?? (result.isSimulated ? 'simulated' : 'live');
       record.error = result.error;
       toolCalls.push(record);
 
@@ -195,6 +196,10 @@ export class MockAgentRuntime implements AgentRuntime {
         status: record.status,
         input: step.input,
         output: result.output,
+        metadata: {
+          executionMode: record.executionMode,
+          ...(result.denialReason ? { denialReason: result.denialReason } : {}),
+        },
       });
     }
 
@@ -214,7 +219,7 @@ export class MockAgentRuntime implements AgentRuntime {
     return {
       taskId: input.taskId,
       status,
-      output: { toolCalls: toolCalls.map((c) => ({ slug: c.toolSlug, status: c.status })) },
+      output: { toolCalls: toolCalls.map((c) => ({ slug: c.toolSlug, status: c.status, ...(c.executionMode ? { executionMode: c.executionMode } : {}) })) },
       toolCalls,
       costUsd,
       inputTokens: 0,
@@ -291,12 +296,15 @@ export class MockAgentRuntime implements AgentRuntime {
   private async executeTool(
     tool: ToolDefinition,
     input: unknown,
-    agent: AgentDefinition
+    agent: AgentDefinition,
+    run: AgentInput
   ) {
     try {
       return await tool.execute(input, {
         organizationId: agent.organizationId,
         agentId: agent.id,
+        taskId: run.taskId,
+        ...(run.objectiveId ? { objectiveId: run.objectiveId } : {}),
         isDemoMode: true,
       });
     } catch (err) {

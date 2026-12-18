@@ -175,6 +175,7 @@ export interface ToolExecutionContext {
   organizationId: UUID;
   agentId: UUID;
   taskId?: (UUID) | undefined;
+  objectiveId?: (UUID) | undefined;
   isDemoMode: boolean;
 }
 
@@ -183,6 +184,10 @@ export interface ToolExecutionResult {
   output?: unknown;
   error?: (string) | undefined;
   isSimulated: boolean;
+  /** What actually happened: the simulation ran, a live adapter ran, or the
+   * call was blocked by the safety gate. */
+  executionMode?: ('simulated' | 'live' | 'blocked') | undefined;
+  denialReason?: (string) | undefined;
 }
 
 /** What kind of effect a tool call has — orthogonal to risk, and the thing
@@ -243,6 +248,7 @@ export interface ToolCallRecord {
   startedAt: ISODateTime;
   completedAt?: (ISODateTime) | undefined;
   error?: (string) | undefined;
+  executionMode?: ('simulated' | 'live' | 'blocked') | undefined;
 }
 
 /** Registry contract — new tools register without touching the Commander. */
@@ -267,6 +273,8 @@ export interface Objective {
   createdBy?: (UUID) | undefined;
   estimatedCostUsd?: (number) | undefined;
   actualCostUsd: number;
+  /** Organisation operating mode when the objective was submitted. */
+  operatingMode?: ('demo' | 'live') | undefined;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
   /** Capability ids (see lib/capabilities) this objective is already known
