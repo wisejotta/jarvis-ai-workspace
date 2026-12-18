@@ -63,7 +63,7 @@ export function buildDeterministicSpecialistPlan(input: PlanningInput): Plan {
   const selected = new Set<string>();
 
   for (const stage of STAGES) {
-    if (specialists.has(stage.slug) && INTENT_PATTERNS[stage.slug].test(objectiveText)) {
+    if (specialists.has(stage.slug) && INTENT_PATTERNS[stage.slug]?.test(objectiveText)) {
       selected.add(stage.slug);
     }
   }
@@ -102,10 +102,10 @@ export function buildDeterministicSpecialistPlan(input: PlanningInput): Plan {
       priority: tasksPriority(index),
       dependsOnDraftIndexes: index > 0 ? [index - 1] : [],
       expectedOutcome,
-      requiresToolExecution: Boolean(INTENT_PATTERNS[slug]?.test(objectiveText)
+      requiresToolExecution: INTENT_PATTERNS[slug]?.test(objectiveText)
         || (input.context.capabilityPlan?.assignments ?? []).some(
           (assignment) => assignment.providerType === 'specialist' && assignment.providerRef === slug
-        )),
+        ),
     };
   });
 
@@ -187,11 +187,11 @@ export function topologicalTaskOrder(tasks: TaskDraft[]): number[] {
   const indegree = tasks.map((task) => (task.dependsOnDraftIndexes ?? []).length);
   const dependents = tasks.map(() => [] as number[]);
   for (let taskIndex = 0; taskIndex < tasks.length; taskIndex += 1) {
-    for (const dependencyIndex of tasks[taskIndex].dependsOnDraftIndexes ?? []) {
+    for (const dependencyIndex of tasks[taskIndex]?.dependsOnDraftIndexes ?? []) {
       if (!Number.isInteger(dependencyIndex) || dependencyIndex < 0 || dependencyIndex >= tasks.length || dependencyIndex === taskIndex) {
         throw new Error(`Planner task ${taskIndex} has an invalid dependency index.`);
       }
-      dependents[dependencyIndex].push(taskIndex);
+      dependents[dependencyIndex]?.push(taskIndex);
     }
   }
   const ready = indegree.flatMap((degree, index) => degree === 0 ? [index] : []);
@@ -199,8 +199,8 @@ export function topologicalTaskOrder(tasks: TaskDraft[]): number[] {
   while (ready.length > 0) {
     const current = ready.shift()!;
     order.push(current);
-    for (const dependent of dependents[current]) {
-      indegree[dependent] -= 1;
+    for (const dependent of dependents[current] ?? []) {
+      indegree[dependent] = (indegree[dependent] ?? 0) - 1;
       if (indegree[dependent] === 0) ready.push(dependent);
     }
   }

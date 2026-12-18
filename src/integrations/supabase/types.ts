@@ -14,6 +14,48 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_access: {
+        Row: {
+          access_status: string
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          email: string
+          organization_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_status?: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          email: string
+          organization_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_status?: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          email?: string
+          organization_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_access_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       jarvis_records: {
         Row: {
           created_at: string

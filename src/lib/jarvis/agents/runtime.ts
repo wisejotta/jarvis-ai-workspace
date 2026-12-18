@@ -36,7 +36,7 @@ export interface MockAgentRuntimeDeps {
   approvalEngine: ApprovalEngine;
   audit: AuditLogger;
   orgAutonomy: Parameters<ApprovalEngine['requiresApproval']>[0]['orgAutonomy'];
-  getOrgAutonomy?: () => Promise<Parameters<ApprovalEngine['requiresApproval']>[0]['orgAutonomy']>;
+  getOrgAutonomy?: (() => Promise<Parameters<ApprovalEngine['requiresApproval']>[0]['orgAutonomy']>) | undefined;
   /** Tool slugs to call for this task, in order — stands in for real model
    * reasoning about which tools to invoke. A real runtime would derive this
    * from the LLM's tool-use output instead of a fixed list. */
@@ -64,7 +64,7 @@ export class MockAgentRuntime implements AgentRuntime {
     const start = Date.now();
     const { agent, registry, approvalEngine, audit, toolPlan } = this.deps;
     const toolCalls: ToolCallRecord[] = resume?.priorToolCalls.slice() ?? [];
-    let costUsd = 0;
+    const costUsd = 0;
 
     await audit.logAgent('agent_run_started', agent.id, {
       taskId: input.taskId,
@@ -76,6 +76,7 @@ export class MockAgentRuntime implements AgentRuntime {
       : toolPlan;
     for (let stepOffset = 0; stepOffset < steps.length; stepOffset += 1) {
       const step = steps[stepOffset];
+      if (!step) throw new Error("Missing execution step");
       const isApprovedPendingCall = Boolean(resume && stepOffset === 0);
       const tool = registry.get(step.slug);
       if (!tool) {
@@ -103,14 +104,14 @@ export class MockAgentRuntime implements AgentRuntime {
           id: randomUUID(), organizationId: agent.organizationId, agentId: agent.id,
           taskId: input.taskId, toolSlug: tool.slug, risk: tool.risk, input: step.input,
           status: 'failed', isSimulated: false, startedAt: now, completedAt: now,
-          error: (err as Error).message,
+          error: (err instanceof Error ? err.message : String(err)),
         });
         await audit.logAgent('tool_permission_denied', agent.id, {
           taskId: input.taskId,
           toolSlug: tool.slug,
           status: 'failed',
           input: step.input,
-          metadata: { error: (err as Error).message },
+          metadata: { error: (err instanceof Error ? err.message : String(err)) },
         });
         continue;
       }
@@ -255,8 +256,8 @@ export class MockAgentRuntime implements AgentRuntime {
     if (!pendingTool) throw new Error(`Approved tool is no longer registered: ${checkpoint.toolSlug}`);
     assertAgentCanCallTool(this.deps.agent.slug, pendingTool);
     const runtimeState = checkpoint.runtimeState ?? {};
-    const priorToolCalls = Array.isArray(runtimeState.priorToolCalls)
-      ? runtimeState.priorToolCalls as ToolCallRecord[]
+    const priorToolCalls = Array.isArray(runtimeState['priorToolCalls'])
+      ? runtimeState['priorToolCalls'].filter(isToolCallRecord)
       : [];
     return this.run({
       taskId: checkpoint.taskId,
@@ -301,9 +302,13 @@ export class MockAgentRuntime implements AgentRuntime {
     } catch (err) {
       return {
         success: false,
-        error: (err as Error).message,
+        error: (err instanceof Error ? err.message : String(err)),
         isSimulated: true,
       };
     }
   }
+}
+
+function isToolCallRecord(value: unknown): value is ToolCallRecord {
+ return typeof value === 'object' && value !== null && 'id' in value && typeof value.id === 'string' && 'toolSlug' in value && typeof value.toolSlug === 'string' && 'status' in value && typeof value.status === 'string';
 }

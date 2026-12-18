@@ -45,3 +45,10 @@ Common findings:
   handler.
 - Component defined inside a component: move it to module level.
 - File over 600 lines: move a component, hook or helper into its own file.
+
+## JARVIS architecture
+- Use TanStack Start and Lovable Cloud for this hosted web access layer; the workspace's Next.js/.NET deployment is not supported here.
+- Keep the imported JARVIS demo core under `src/lib/jarvis` and adapters in sibling server-only modules, preserving its simulated tool semantics.
+- Persist runtime records in Lovable Cloud with organization scoping; never cache tenant runtime state between requests on the worker.
+- Enforce approved membership and protected roles in every private server function; UI gates alone do not authorize actions.
+- Use the workspace GitHub gateway only for the fixed JARVIS repository, not arbitrary user-selected repositories, to avoid sharing workspace credentials across users.

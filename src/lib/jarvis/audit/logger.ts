@@ -14,12 +14,12 @@ export interface AuditSink {
 }
 
 export interface AuditQueryOptions {
-  agentId?: UUID;
-  taskId?: UUID;
-  toolSlug?: string;
-  risk?: RiskLevel;
-  since?: string;
-  limit?: number;
+  agentId?: (UUID) | undefined;
+  taskId?: (UUID) | undefined;
+  toolSlug?: (string) | undefined;
+  risk?: (RiskLevel) | undefined;
+  since?: (string) | undefined;
+  limit?: (number) | undefined;
 }
 
 export class InMemoryAuditSink implements AuditSink {
@@ -43,7 +43,7 @@ export class InMemoryAuditSink implements AuditSink {
     if (opts.toolSlug) results = results.filter((e) => e.toolSlug === opts.toolSlug);
     if (opts.risk) results = results.filter((e) => e.risk === opts.risk);
     if (opts.since) results = results.filter((e) => e.createdAt >= opts.since!);
-    results = results.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    results = results.toSorted((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     return opts.limit ? results.slice(0, opts.limit) : results;
   }
 }

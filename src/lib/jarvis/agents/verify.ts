@@ -72,11 +72,11 @@ async function checkViaReadOnlyTool(
 export const POSTCONDITION_CHECKS: Record<string, PostconditionCheck> = {
   'workspace.create_file': (call, registry) => {
     const input = isRecord(call.input) ? call.input : {};
-    return checkViaReadOnlyTool('postcondition:workspace.create_file:file_exists', registry, 'workspace.get_file_metadata', { path: input.path }, call);
+    return checkViaReadOnlyTool('postcondition:workspace.create_file:file_exists', registry, 'workspace.get_file_metadata', { path: input['path'] }, call);
   },
   'workspace.update_file': (call, registry) => {
     const input = isRecord(call.input) ? call.input : {};
-    return checkViaReadOnlyTool('postcondition:workspace.update_file:file_exists', registry, 'workspace.get_file_metadata', { path: input.path }, call);
+    return checkViaReadOnlyTool('postcondition:workspace.update_file:file_exists', registry, 'workspace.get_file_metadata', { path: input['path'] }, call);
   },
 };
 
@@ -106,8 +106,8 @@ export async function verifyToolCallResult(result: TaskResult, registry?: InMemo
 
   const outputText = typeof result.output === 'string'
     ? result.output
-    : isRecord(result.output) && typeof result.output.text === 'string'
-      ? result.output.text
+    : isRecord(result.output) && typeof result.output['text'] === 'string'
+      ? result.output['text']
       : '';
   const acceptance: VerificationCheck = {
     name: 'task:declared_outcome_has_evidence',

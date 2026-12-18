@@ -11,6 +11,7 @@
 // in the Commander, agents, or UI needs to change (spec §55 REAL MODE).
 // ============================================================================
 
+import { z } from 'zod';
 import type { ToolDefinition, ToolExecutionResult } from '../types';
 
 function simulated(output: unknown): ToolExecutionResult {
@@ -39,7 +40,7 @@ export const searchWebTool: ToolDefinition = {
   inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
   execute: async (input, ctx) => {
     await fakeLatency();
-    const { query } = input as { query: string };
+    const { query } = z.object({query:z.string()}).parse(input);
     const resultCount = 20 + Math.floor(Math.random() * 40);
     return simulated({
       query,
@@ -63,7 +64,7 @@ export const queryCRMTool: ToolDefinition = {
   allowedAgents: ['business', 'research'],
   executionSemantics: 'read_only',
   cacheable: true,
-  execute: async (input) => {
+  execute: async () => {
     await fakeLatency(50, 200);
     return simulated({ matched: 0, records: [], note: 'demo mode — no persisted CRM data queried' });
   },
@@ -85,7 +86,7 @@ export const createTaskTool: ToolDefinition = {
   cacheable: false,
   execute: async (input) => {
     await fakeLatency(50, 150);
-    return simulated({ taskId: `demo-task-${Date.now()}`, ...(input as object) });
+    return simulated({ taskId: `demo-task-${Date.now()}`, ...(z.record(z.string(),z.unknown()).parse(input)) });
   },
 };
 
@@ -105,7 +106,7 @@ export const createLeadTool: ToolDefinition = {
   cacheable: false,
   execute: async (input) => {
     await fakeLatency();
-    const { companyName } = input as { companyName: string };
+    const { companyName } = z.object({companyName:z.string()}).parse(input);
     return simulated({
       leadId: `demo-lead-${Date.now()}`,
       companyName,
@@ -126,7 +127,7 @@ export const createGitHubIssueTool: ToolDefinition = {
   cacheable: false,
   execute: async (input) => {
     await fakeLatency();
-    const { repo, title } = input as { repo: string; title: string };
+    const { repo, title } = z.object({repo:z.string(),title:z.string()}).parse(input);
     return simulated({ issueId: `demo-issue-${Date.now()}`, repo, title, url: `https://github.com/${repo}/issues/0` });
   },
 };
@@ -147,7 +148,7 @@ export const sendEmailTool: ToolDefinition = {
   cacheable: false,
   execute: async (input) => {
     await fakeLatency();
-    const { to, subject } = input as { to: string; subject: string };
+    const { to, subject } = z.object({to:z.string(),subject:z.string()}).parse(input);
     return simulated({ messageId: `demo-msg-${Date.now()}`, to, subject, delivered: true });
   },
 };
@@ -162,7 +163,7 @@ export const sendWhatsAppTool: ToolDefinition = {
   allowedAgents: ['communications'],
   executionSemantics: 'side_effect',
   cacheable: false,
-  execute: async (input) => {
+  execute: async () => {
     await fakeLatency();
     return simulated({ messageId: `demo-wa-${Date.now()}`, delivered: true });
   },
@@ -178,7 +179,7 @@ export const scheduleMeetingTool: ToolDefinition = {
   allowedAgents: ['communications'],
   executionSemantics: 'side_effect',
   cacheable: false,
-  execute: async (input) => {
+  execute: async () => {
     await fakeLatency();
     return simulated({ eventId: `demo-evt-${Date.now()}` });
   },
@@ -198,7 +199,7 @@ export const deployProductionTool: ToolDefinition = {
   allowedAgents: ['engineering'],
   executionSemantics: 'side_effect',
   cacheable: false,
-  execute: async (input) => {
+  execute: async () => {
     await fakeLatency(500, 1500);
     return simulated({ deploymentId: `demo-deploy-${Date.now()}`, environment: 'production' });
   },

@@ -32,7 +32,7 @@ const AGENT_ROSTER: { slug: string; name: string; purpose: string }[] = [
 // Only used when JARVIS_AGENT_REASONING=llm; irrelevant to MockAgentRuntime.
 // Verify the exact model id against https://docs.claude.com before deploying —
 // this is a sensible current default, not a pinned/verified constant.
-const DEFAULT_MODEL = process.env.JARVIS_DEFAULT_MODEL ?? 'claude-sonnet-5';
+const DEFAULT_MODEL = 'demo-deterministic';
 
 function makeAgentDefinition(organizationId: UUID, slug: string, name: string, purpose: string): AgentDefinition {
   const now = new Date().toISOString();
@@ -64,8 +64,8 @@ export function buildAgentRuntimes(params: {
   approvalEngine: ApprovalEngine;
   audit: AuditLogger;
   orgAutonomy: AutonomyLevel;
-  getOrgAutonomy?: () => Promise<AutonomyLevel>;
-  toolPlans?: AgentToolPlans; // per-agent MOCK tool plan; ignored in 'llm' reasoning mode
+  getOrgAutonomy?: (() => Promise<AutonomyLevel>) | undefined;
+  toolPlans?: (AgentToolPlans) | undefined; // per-agent MOCK tool plan; ignored in 'llm' reasoning mode
 }): Map<string, AgentRuntime> {
   const runtimes = new Map<string, AgentRuntime>();
   for (const [slug, agent] of params.agents) {

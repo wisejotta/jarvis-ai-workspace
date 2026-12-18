@@ -8,6 +8,20 @@
       "when": 1797595409344,
       "tag": "0000_jarvis_access_and_records",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797616850500,
+      "tag": "0001_secure_owner_bootstrap",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797617107508,
+      "tag": "0002_email_only_access_and_owner",
+      "breakpoints": true
     }
   ]
 }

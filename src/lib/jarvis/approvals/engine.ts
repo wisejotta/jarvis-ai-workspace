@@ -12,7 +12,6 @@ import type {
   ApprovalPolicy,
   ApprovalStatus,
   AutonomyLevel,
-  ExecutionCheckpoint,
   RiskLevel,
   UUID,
 } from '../types';
@@ -138,7 +137,7 @@ export class InMemoryApprovalStore implements ApprovalStore {
       executionCheckpoint: {
         ...existing.executionCheckpoint,
         executionStatus: status,
-        runtimeState: { ...(existing.executionCheckpoint.runtimeState ?? {}), result },
+        runtimeState: { ...existing.executionCheckpoint.runtimeState, result },
       },
     };
     this.approvals.set(id, finished);
