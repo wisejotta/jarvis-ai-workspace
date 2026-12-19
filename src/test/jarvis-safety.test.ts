@@ -240,39 +240,40 @@ describe('Central execution safety gate', () => {
   });
 });
 
+function objectiveRun(initial: SafetySettings, liveExecutor: (h: ReturnType<typeof harness>) => LiveExecutor) {
+  const h = harness(initial);
+  const agent = buildAgentDefinitions(ORG).get('research');
+  if (!agent) throw new Error('Missing agent');
+  const demo: ToolDefinition = {
+    id: 'tool-search',
+    slug: 'searchWeb',
+    name: 'Search Web',
+    description: 'Search',
+    category: 'search',
+    risk: 'read',
+    allowedAgents: ['research'],
+    execute: async () => {
+      h.state.simulatedRuns += 1;
+      return { success: true, isSimulated: true, output: 'simulated result' };
+    },
+  };
+  const registry = new InMemoryToolRegistry();
+  registry.register(
+    guardTool(demo, { policy: h.policy, loadSettings: h.loadSettings, liveExecutors: new Map([['searchWeb', liveExecutor(h)]]), actor: owner }),
+  );
+  const runtime = new MockAgentRuntime({
+    agent,
+    registry,
+    approvalEngine: new ApprovalEngine(new InMemoryApprovalStore()),
+    audit: h.audit,
+    orgAutonomy: 'supervised',
+    toolPlan: [1, 2, 3].map((n) => ({ slug: 'searchWeb', input: { query: `step ${n}` } })),
+  });
+  const run = () => runtime.run({ taskId: 'task-1', objectiveId: 'objective-1', instruction: 'Three searches', context: {} });
+  return { h, run };
+}
+
 describe('Guarded tools inside an objective', () => {
-  function objectiveRun(initial: SafetySettings, liveExecutor: (h: ReturnType<typeof harness>) => LiveExecutor) {
-    const h = harness(initial);
-    const agent = buildAgentDefinitions(ORG).get('research');
-    if (!agent) throw new Error('Missing agent');
-    const demo: ToolDefinition = {
-      id: 'tool-search',
-      slug: 'searchWeb',
-      name: 'Search Web',
-      description: 'Search',
-      category: 'search',
-      risk: 'read',
-      allowedAgents: ['research'],
-      execute: async () => {
-        h.state.simulatedRuns += 1;
-        return { success: true, isSimulated: true, output: 'simulated result' };
-      },
-    };
-    const registry = new InMemoryToolRegistry();
-    registry.register(
-      guardTool(demo, { policy: h.policy, loadSettings: h.loadSettings, liveExecutors: new Map([['searchWeb', liveExecutor(h)]]), actor: owner }),
-    );
-    const runtime = new MockAgentRuntime({
-      agent,
-      registry,
-      approvalEngine: new ApprovalEngine(new InMemoryApprovalStore()),
-      audit: h.audit,
-      orgAutonomy: 'supervised',
-      toolPlan: [1, 2, 3].map((n) => ({ slug: 'searchWeb', input: { query: `step ${n}` } })),
-    });
-    const run = () => runtime.run({ taskId: 'task-1', objectiveId: 'objective-1', instruction: 'Three searches', context: {} });
-    return { h, run };
-  }
 
   it('an emergency stop activated during a multi-tool objective blocks every subsequent live call', async () => {
     const { h, run } = objectiveRun(liveSettings(['searchWeb']), (harnessState) => async () => {

@@ -21,7 +21,7 @@ export async function loadSafetySettings(db: Db, organizationId: string): Promis
       maxSteps: data.max_steps,
       maxToolCalls: data.max_tool_calls,
       maxTokens: data.max_tokens,
-      maxCostUsd: Number(data.max_cost_usd),
+      maxCostUsd: data.max_cost_usd,
     },
     toolModes: data.tool_modes,
     version: data.version,

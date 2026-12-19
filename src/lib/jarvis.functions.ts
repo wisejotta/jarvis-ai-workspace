@@ -5,6 +5,8 @@ import { canEnter,canOperate,canManage,canConfigure } from './access';
 import { defaultSafetySettings,isToolSlug } from './jarvis/safety/settings';
 import { setResponseHeader } from '@tanstack/react-start/server';
 
+const text=(meta:Record<string,unknown>|undefined,key:string)=>{const v=meta?.[key];return typeof v==='string'?v:'';};
+
 export const getConsole = createServerFn({method:'GET'}).middleware([requireSupabaseAuth]).handler(async({context})=>{
  setResponseHeader('Cache-Control','no-store');
  const {data:profile,error}=await context.supabase.from('account_access').select('user_id,organization_id,email,access_status').eq('user_id',context.userId).single();
@@ -16,7 +18,6 @@ export const getConsole = createServerFn({method:'GET'}).middleware([requireSupa
  const records=new Records(context.supabase,profile.organization_id);const engine=makeEngine(records);
  const {loadSafetySettings}=await import('./jarvis-settings.server');const settings=await loadSafetySettings(context.supabase,profile.organization_id);
  const modeOf=(slug:string)=>isToolSlug(slug)?settings.toolModes[slug]:'disabled';
- const text=(meta:Record<string,unknown>|undefined,key:string)=>{const v=meta?.[key];return typeof v==='string'?v:'';};
  const [objectives,approvals,activity,org,members]=await Promise.all([records.list('objective',objectiveParser),records.approvals(),records.recentAudit(),context.supabase.from('organizations').select('name').eq('id',profile.organization_id).single(),canManage(profile.access_status,roles)?context.supabase.from('account_access').select('user_id,email,access_status,created_at').eq('organization_id',profile.organization_id).order('created_at',{ascending:false}).limit(100):Promise.resolve({data:[]})]);
  return {profile,roles,organization:org.data?.name??'WiseWorks',agents:[...engine.agents.values()].map(a=>({id:a.id,slug:a.slug,name:a.name,purpose:a.purpose,tools:engine.registry.listForAgent(a.slug).map(t=>({slug:t.slug,name:t.name,risk:t.risk,mode:modeOf(t.slug)}))})),objectives:objectives.map(o=>({id:o.id,title:o.title,status:o.status,createdAt:o.createdAt,operatingMode:o.operatingMode??'demo'})),approvals:approvals.map(a=>({id:a.id,action:a.action,status:a.status,risk:a.risk,toolSlug:a.toolSlug??'',toolMode:a.toolSlug?modeOf(a.toolSlug):'disabled',expectedEffect:a.expectedEffect??'',proposedInput:toJson(a.proposedInput)})),activity:activity.map(a=>({id:a.id,action:a.action,actorType:a.actorType,createdAt:a.createdAt,toolSlug:a.toolSlug??'',status:a.status,executionMode:text(a.metadata,'executionMode'),reason:text(a.metadata,'reason')||text(a.metadata,'denialReason'),output:toJson(a.output)})),members:members.data??[],canOperate:canOperate(profile.access_status,roles),canManage:canManage(profile.access_status,roles),canConfigure:canConfigure(profile.access_status,roles),settings,tools:engine.registry.listAll().map(t=>({slug:t.slug,name:t.name,risk:t.risk}))};
 });
