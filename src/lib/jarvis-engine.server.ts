@@ -12,6 +12,8 @@ import { ExecutionPolicy, NO_USAGE, type ExecutionUsage, type LiveExecutor } fro
 import { guardTool } from './jarvis/safety/guarded-tools';
 import type { SafetyActor } from './jarvis/safety/settings';
 import { loadSafetySettings } from './jarvis-settings.server';
+import { choosePlanner, maxPlanTasks, ModelPlanError, planFromModelOutput, type ModelPlanner } from './jarvis/agents/model-plan';
+import type { Plan } from './jarvis/types';
 // Phase 0: no live integrations exist. A tool set to live is blocked by the
 // safety gate ("live_adapter_unavailable") rather than simulated.
 const LIVE_EXECUTORS: ReadonlyMap<string, LiveExecutor> = new Map();
@@ -20,14 +22,15 @@ function countToolCalls(output: unknown): number {
  return output.toolCalls.length;
 }
 const objectiveParser=z.custom<Objective>(v=>typeof v==='object'&&v!==null&&'id' in v&&'title' in v&&'status' in v&&'organizationId' in v);
-export function makeEngine(records:Records,actor?:SafetyActor){
+export function makeEngine(records:Records,actor?:SafetyActor,modelPlanner?:ModelPlanner){
  const agents=buildAgentDefinitions(records.org);const registry=new InMemoryToolRegistry();
  const approvalEngine=new ApprovalEngine(new PersistentApprovals(records));const audit=new AuditLogger(new PersistentAudit(records),records.org);
  // Read from the database on every call: safety settings are never cached.
  const loadSettings=()=>loadSafetySettings(records.db,records.org);
  const loadUsage=async(objectiveId:string|undefined):Promise<ExecutionUsage>=>{
   if(!objectiveId)return NO_USAGE;const tasks=await records.tasks(objectiveId);
-  return {steps:tasks.filter(t=>t.status==='completed'||t.status==='failed').length,toolCalls:tasks.reduce((sum,t)=>sum+countToolCalls(t.output),0),tokens:0,costUsd:0};
+  const objective=await records.get('objective',objectiveId,objectiveParser);
+  return {steps:tasks.filter(t=>t.status==='completed'||t.status==='failed').length,toolCalls:tasks.reduce((sum,t)=>sum+countToolCalls(t.output),0),tokens:objective?.planningTokens??0,costUsd:0};
  };
  const policy=new ExecutionPolicy({loadSettings,loadUsage,audit});
  DEMO_TOOLS.forEach(tool=>registry.register(guardTool(tool,{policy,loadSettings,liveExecutors:LIVE_EXECUTORS,actor})));
@@ -62,12 +65,22 @@ export function makeEngine(records:Records,actor?:SafetyActor){
  }
  async function submit(command:string,userId:string){
   const settings=await loadSettings();const now=new Date().toISOString();const objective:Objective={id:crypto.randomUUID(),organizationId:records.org,title:command.slice(0,110),rawCommand:command,status:'pending',createdBy:userId,actualCostUsd:0,operatingMode:settings.operatingMode,createdAt:now,updatedAt:now};
-  const input={objective,context:{},availableAgents:[...agents.values()]};const plan=validateSpecialistPlan(buildDeterministicSpecialistPlan(input),input);
-  await records.put('objective',objective.id,objective,'pending');await audit.logHuman('objective_created',userId,{metadata:{objectiveId:objective.id,title:objective.title,operatingMode:settings.operatingMode}});
+  const input={objective,context:{},availableAgents:[...agents.values()]};
+  // The model plans only in LIVE mode. Its answer is validated before use; a
+  // rejected or unavailable model plan is audited and the scripted planner
+  // stands in, labelled as such on the objective.
+  let plan:Plan|undefined;
+  if(modelPlanner&&choosePlanner(settings)==='model'){
+   try{const answer=await modelPlanner(input,maxPlanTasks(settings));objective.planningTokens=answer.tokens;plan=planFromModelOutput(answer.text,input,crypto.randomUUID(),maxPlanTasks(settings));objective.planner='model';objective.planSummary=plan.summary;}
+   catch(error){if(!(error instanceof ModelPlanError))console.error('JARVIS model planning failed',error);objective.plannerNote=error instanceof ModelPlanError?error.message:'The AI planner failed.';}
+  }
+  if(!plan){plan=validateSpecialistPlan(buildDeterministicSpecialistPlan(input),input);objective.planner='scripted';}
+  await records.put('objective',objective.id,objective,'pending');await audit.logHuman('objective_created',userId,{metadata:{objectiveId:objective.id,title:objective.title,operatingMode:settings.operatingMode,planner:objective.planner,planningTokens:objective.planningTokens??0}});
+  if(objective.plannerNote)await audit.logSystem('model_plan_rejected',{status:'blocked',metadata:{objectiveId:objective.id,reason:objective.plannerNote}});
   const ids=plan.tasks.map(()=>crypto.randomUUID());
   for(const [index,draft] of plan.tasks.entries()){
    const id=ids[index];const agent=agents.get(draft.agentSlug);if(!id||!agent)throw new Error('Invalid specialist plan.');
-   const task:Task={id,organizationId:records.org,objectiveId:objective.id,agentId:agent.id,title:draft.title,description:command,expectedOutcome:draft.expectedOutcome,requiresToolExecution:true,status:'pending',priority:draft.priority??0,progress:0,costUsd:0,dependsOn:(draft.dependsOnDraftIndexes??[]).map(i=>{const dependency=ids[i];if(!dependency)throw new Error('Missing dependency.');return dependency;}),createdAt:now,updatedAt:now};
+   const task:Task={id,organizationId:records.org,objectiveId:objective.id,agentId:agent.id,title:draft.title,description:draft.description??command,expectedOutcome:draft.expectedOutcome,requiresToolExecution:true,status:'pending',priority:draft.priority??0,progress:0,costUsd:0,dependsOn:(draft.dependsOnDraftIndexes??[]).map(i=>{const dependency=ids[i];if(!dependency)throw new Error('Missing dependency.');return dependency;}),createdAt:now,updatedAt:now};
    await records.saveTask(task);
   }
   return {objectiveId:objective.id,tasks:await advance(objective.id)};

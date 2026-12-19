@@ -275,6 +275,13 @@ export interface Objective {
   actualCostUsd: number;
   /** Organisation operating mode when the objective was submitted. */
   operatingMode?: ('demo' | 'live') | undefined;
+  /** Who wrote the plan: the AI model (LIVE mode) or the scripted planner. */
+  planner?: ('model' | 'scripted') | undefined;
+  planSummary?: (string) | undefined;
+  /** Why a model plan was not used, when the scripted planner stood in. */
+  plannerNote?: (string) | undefined;
+  /** Model tokens spent planning this objective. */
+  planningTokens?: (number) | undefined;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
   /** Capability ids (see lib/capabilities) this objective is already known
